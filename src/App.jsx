@@ -61,16 +61,18 @@ function App() {
     }
     let alive = true
     async function loadMemberData() {
-      const [{ data: member }, { data: communityPosts }] = await Promise.all([
+      const [{ data: member }, { data: communityPosts }, { data: members }] = await Promise.all([
         supabase.from('profiles').select('id, username, role').eq('id', session.user.id).maybeSingle(),
-        supabase.from('posts').select('id, title, content, created_at, user_id, profiles(username)').order('created_at', { ascending: false }).limit(30),
+        supabase.from('posts').select('id, title, content, created_at, user_id').order('created_at', { ascending: false }).limit(30),
+        supabase.from('profiles').select('id, username'),
       ])
       if (!alive) return
       setProfile(member)
       if (communityPosts) {
+        const names = new Map((members || []).map((person) => [person.id, person.username]))
         setPosts(communityPosts.map((post) => ({
           ...post,
-          author: post.profiles?.username || 'Member',
+          author: names.get(post.user_id) || 'Member',
           date: new Date(post.created_at).toLocaleDateString(),
         })))
       }
@@ -133,8 +135,14 @@ function App() {
       setPostTitle('')
       setPostContent('')
       setNotice('Your post has been published.')
-      const { data } = await supabase.from('posts').select('id, title, content, created_at, user_id, profiles(username)').order('created_at', { ascending: false }).limit(30)
-      if (data) setPosts(data.map((post) => ({ ...post, author: post.profiles?.username || 'Member', date: new Date(post.created_at).toLocaleDateString() })))
+      const [{ data }, { data: members }] = await Promise.all([
+        supabase.from('posts').select('id, title, content, created_at, user_id').order('created_at', { ascending: false }).limit(30),
+        supabase.from('profiles').select('id, username'),
+      ])
+      if (data) {
+        const names = new Map((members || []).map((person) => [person.id, person.username]))
+        setPosts(data.map((post) => ({ ...post, author: names.get(post.user_id) || 'Member', date: new Date(post.created_at).toLocaleDateString() })))
+      }
     }
     setBusy(false)
   }
